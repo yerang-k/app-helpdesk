@@ -17,8 +17,9 @@ function serve() {
       const u = new URL(req.url, 'http://x');
       if (u.pathname === '/host.html') {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        const extra = u.searchParams.get('attrs') || '';
         return res.end('<!doctype html><meta charset="utf-8"><title>호스트 앱</title><h1>음운 퀴즈(가짜)</h1>' +
-          '<script src="/widget.js" data-app="yerang-k/eumun-quiz" defer></script>');
+          '<script src="/widget.js" data-app="yerang-k/eumun-quiz" ' + extra + ' defer></script>');
       }
       let file = path.join(WEB, u.pathname === '/' ? 'index.html' : u.pathname);
       if (!file.startsWith(WEB) || !fs.existsSync(file)) { res.statusCode = 404; return res.end('no'); }
@@ -160,7 +161,7 @@ async function t(name, fn) {
 
   console.log('위젯');
   await t('앱 안 💬 버튼 → 해당 앱 고정 챗봇 열림, 닫기 버튼으로 닫힘', async () => {
-    const { page, errors, ctx } = await newPage(base + '/host.html');
+    const { page, errors, ctx } = await newPage(base + '/host.html?helpdesk=preview');
     await page.waitForSelector('.ahd-btn');
     assert.strictEqual(await page.$eval('.ahd-frame', (f) => getComputedStyle(f).display), 'none');
     await page.click('.ahd-btn');
@@ -176,6 +177,44 @@ async function t(name, fn) {
     assert.strictEqual(await page.$eval('.ahd-btn', (b) => b.getAttribute('aria-expanded')), 'false');
     assert.deepStrictEqual(errors, []);
     await ctx.close();
+  });
+
+  await t('켜기 스위치(ENABLED=false): 버튼이 없고 AppHelpdesk 함수는 오류 없이 동작', async () => {
+    const { page, errors, ctx } = await newPage(base + '/host.html');
+    await page.waitForTimeout(300);
+    assert.strictEqual(await page.$('.ahd-btn'), null);
+    await page.evaluate(() => { AppHelpdesk.show(); AppHelpdesk.open(); AppHelpdesk.hide(); });
+    assert.strictEqual(await page.$('.ahd-btn'), null);
+    assert.ok(/\?app=yerang-k%2Feumun-quiz$/.test(await page.evaluate(() => AppHelpdesk.url())));
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await t('data-show="manual": 교사 화면에서 show() 부를 때만 보임, hide()로 창까지 닫힘', async () => {
+    const { page, errors, ctx } = await newPage(base + '/host.html?helpdesk=preview&attrs=' + encodeURIComponent('data-show="manual"'));
+    await page.waitForSelector('.ahd-btn', { state: 'attached' });
+    assert.strictEqual(await page.isVisible('.ahd-btn'), false);
+    await page.evaluate(() => AppHelpdesk.show());
+    assert.strictEqual(await page.isVisible('.ahd-btn'), true);
+    await page.evaluate(() => AppHelpdesk.open());
+    await page.waitForSelector('.ahd-frame.open');
+    await page.evaluate(() => AppHelpdesk.hide());
+    assert.strictEqual(await page.isVisible('.ahd-btn'), false);
+    assert.strictEqual(await page.isVisible('.ahd-frame'), false);
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await t('data-show-if-url: 주소 조건이 맞을 때만 보임', async () => {
+    const attrs = encodeURIComponent('data-show-if-url="mode=teacher"');
+    const a = await newPage(base + '/host.html?helpdesk=preview&attrs=' + attrs);
+    await a.page.waitForSelector('.ahd-btn', { state: 'attached' });
+    assert.strictEqual(await a.page.isVisible('.ahd-btn'), false);
+    await a.ctx.close();
+    const b = await newPage(base + '/host.html?helpdesk=preview&mode=teacher&attrs=' + attrs);
+    await b.page.waitForSelector('.ahd-btn');
+    assert.strictEqual(await b.page.isVisible('.ahd-btn'), true);
+    await b.ctx.close();
   });
 
   await t('API 주소가 비어 있으면 설정 안내 표시', async () => {

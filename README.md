@@ -57,7 +57,8 @@ test/              시험 코드 (서버 시뮬레이션 + 브라우저 시험)
 1. 함수 `syncKnowledge`를 실행합니다. 「지식」 탭의 「상태」가 `정상`인지 확인합니다. (`checkSetup`을 실행하면 설정 상태를 점검할 수 있습니다)
 2. 「배포 → 새 배포 → 유형: 웹 앱」, 실행 사용자 **나**, 액세스 **모든 사용자** → 「배포」 → **웹 앱 URL** 복사
 3. `docs/index.html` 아래쪽 `CONFIG.API_URL`에 URL을 붙여 넣고 커밋합니다.
-4. 저장소 「Settings → Pages」에서 Source를 「Deploy from a branch」, 브랜치 `main` / 폴더 `/docs`로 저장합니다.
+4. `docs/widget.js`의 `ENABLED`를 `true`로 바꿉니다. (아래 「켜기 스위치」)
+5. 저장소 「Settings → Pages」에서 Source를 「Deploy from a branch」, 브랜치 `main` / 폴더 `/docs`로 저장합니다.
    → 1~2분 뒤 `https://yerang-k.github.io/app-helpdesk/`에서 챗봇이 열립니다.
 
 > 코드를 고친 뒤에는 「배포 → 배포 관리 → 연필 → 버전: 새 버전 → 배포」로 갱신합니다. 「새 배포」를 누르면 주소가 바뀝니다.
@@ -81,10 +82,22 @@ test/              시험 코드 (서버 시뮬레이션 + 브라우저 시험)
 ```html
 <script src="https://yerang-k.github.io/app-helpdesk/widget.js" data-app="yerang-k/eumun-quiz" defer></script>
 ```
-- `data-app`: 「앱목록」의 저장소 이름
-- `data-position="left"`: 왼쪽 아래에 붙이기
-- 휴대폰에서는 전체 화면으로 열립니다.
-- 구글 앱스 스크립트로 만든 앱(HtmlService)은 외부 스크립트가 막힐 수 있어, 그런 앱은 챗봇 주소 링크(`https://yerang-k.github.io/app-helpdesk/?app=저장소`)를 버튼으로 넣는 방법을 권합니다.
+
+| 속성 | 설명 |
+|---|---|
+| `data-app` | 「앱목록」의 저장소 이름. 이 앱 기준으로 답합니다 |
+| `data-show="manual"` | 처음엔 숨김. 앱이 교사 화면에 들어갈 때 `AppHelpdesk.show()`, 나갈 때 `AppHelpdesk.hide()`를 부릅니다 |
+| `data-show-if-url="mode=teacher"` | 주소에 이 글자가 있을 때만 보임 (교사용 주소가 따로 있는 앱) |
+| `data-position="left"` | 왼쪽 아래에 붙이기 |
+
+- 앱에서 쓸 수 있는 함수: `AppHelpdesk.show()` `hide()` `open()` `close()` `url()`
+- 휴대폰에서는 전체 화면으로 열립니다. 인쇄할 때는 버튼이 나오지 않습니다.
+- **웹 화면이 없는 앱**(크롬 확장, Windows 프로그램)은 「도움말·문의」 버튼으로 `https://yerang-k.github.io/app-helpdesk/?app=저장소` 주소를 엽니다.
+
+### 켜기 스위치
+`docs/widget.js` 맨 위 `var ENABLED = false;` 인 동안에는 **어떤 앱에도 버튼이 나타나지 않습니다.** 서버(앱스 스크립트) 연결을 마친 뒤 `true`로 바꿔 커밋하면 모든 앱에 한꺼번에 나타납니다.
+- 켜기 전에 미리 보려면 앱 주소 끝에 `?helpdesk=preview`를 붙여 여세요.
+- 문제가 생기면 다시 `false`로 바꾸면 모든 앱에서 바로 사라집니다.
 
 ## 데이터와 개인정보
 - **질문**: 전화번호·메일·주민등록번호·계좌번호처럼 보이는 숫자는 서버에서 `[가림]`으로 바꾼 뒤 제미나이로 보내고 「질문기록」에 저장합니다. 학생 이름은 자동으로 가릴 수 없어 화면에서 쓰지 말라고 안내합니다.
