@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>앱 도우미</title>
+<meta name="description" content="선생님 앱 사용법 안내와 오류 신고를 돕는 챗봇">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  /* ===== 설정: 구글 앱스 스크립트 웹앱 주소를 여기에 넣으세요 ===== */
+  /* (스크립트 아래쪽 CONFIG.API_URL) */
+
+  :root {
+    --bg: #f4f2ee;
+    --surface: #ffffff;
+    --surface-2: #f8f7f4;
+    --ink: #1f1d1a;
+    --ink-2: #5b5750;
+    --ink-3: #8d887f;
+    --line: #e4e0d8;
+    --accent: #2f5d50;
+    --accent-ink: #ffffff;
+    --accent-soft: #e3ece8;
+    --user: #2f5d50;
+    --user-ink: #ffffff;
+    --warn: #9a4a1c;
+    --warn-soft: #fbeee4;
+    --radius: 16px;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161614; --surface: #201f1c; --surface-2: #2a2925; --ink: #f1eee8; --ink-2: #c4bfb5; --ink-3: #8f8a80;
+      --line: #36342f; --accent: #8cc2ae; --accent-ink: #10201a; --accent-soft: #23342d; --user: #8cc2ae; --user-ink: #10201a;
+      --warn: #f0a874; --warn-soft: #3a2a1f; --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161614; --surface: #201f1c; --surface-2: #2a2925; --ink: #f1eee8; --ink-2: #c4bfb5; --ink-3: #8f8a80;
+    --line: #36342f; --accent: #8cc2ae; --accent-ink: #10201a; --accent-soft: #23342d; --user: #8cc2ae; --user-ink: #10201a;
+    --warn: #f0a874; --warn-soft: #3a2a1f; --shadow: none;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .app { display: flex; flex-direction: column; height: 100dvh; max-width: 760px; margin: 0 auto; }
+
+  /* 헤더 */
+  header {
+    display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+    border-bottom: 1px solid var(--line); background: var(--bg);
+  }
+  .logo { width: 36px; height: 36px; border-radius: 10px; background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center; flex: none; }
+  .logo svg { width: 20px; height: 20px; }
+  .title { flex: 1; min-width: 0; }
+  .title h1 { font-size: 17px; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
+  .title p { margin: 0; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app-select {
+    max-width: 46%; padding: 8px 30px 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+    appearance: none; -webkit-appearance: none; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238d887f' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 10px center;
+  }
+  .icon-btn { width: 36px; height: 36px; border: 0; border-radius: 10px; background: transparent; cursor: pointer; display: grid; place-items: center; color: var(--ink-2); }
+  .icon-btn:hover { background: var(--surface-2); }
+  .icon-btn svg { width: 20px; height: 20px; }
+  .embed-only { display: none; }
+  body.embed .embed-only { display: grid; }
+  body.embed header { padding: 10px 12px; }
+  body.embed.fixed .app-select { display: none; }
+
+  /* 대화 */
+  main { flex: 1; overflow-y: auto; padding: 18px 16px 8px; scroll-behavior: smooth; }
+  .msg { display: flex; margin: 0 0 14px; }
+  .msg.user { justify-content: flex-end; }
+  .bubble { max-width: 86%; padding: 11px 14px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow);
+    border: 1px solid var(--line); overflow-wrap: anywhere; }
+  .msg.user .bubble { background: var(--user); color: var(--user-ink); border-color: transparent; border-bottom-right-radius: 6px; }
+  .msg.bot .bubble { border-bottom-left-radius: 6px; }
+  .bubble p { margin: 0 0 8px; } .bubble p:last-child { margin-bottom: 0; }
+  .bubble ol, .bubble ul { margin: 4px 0 8px; padding-left: 20px; }
+  .bubble li { margin: 2px 0; }
+  .bubble code { background: var(--surface-2); padding: 1px 5px; border-radius: 5px; font-size: 13.5px; }
+  .bubble a { color: var(--accent); }
+  .btn-label { font-weight: 600; color: var(--accent); }
+  .msg.user .btn-label { color: inherit; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--surface-2); font-size: 13px; color: var(--ink-2); cursor: pointer; text-decoration: none; }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .chip.primary { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }
+  .chip.warn { background: var(--warn-soft); border-color: transparent; color: var(--warn); font-weight: 600; }
+  .fb { margin-left: auto; display: flex; gap: 2px; }
+  .fb button { border: 0; background: transparent; cursor: pointer; padding: 4px 6px; border-radius: 8px; font-size: 14px; opacity: .55; }
+  .fb button:hover, .fb button.on { opacity: 1; background: var(--surface-2); }
+  .typing span { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: var(--ink-3); animation: b 1.2s infinite; }
+  .typing span:nth-child(2) { animation-delay: .15s; } .typing span:nth-child(3) { animation-delay: .3s; }
+  @keyframes b { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+  @media (prefers-reduced-motion: reduce) { .typing span { animation: none; opacity: .6; } main { scroll-behavior: auto; } }
+
+  .welcome h2 { font-size: 16px; margin: 0 0 6px; }
+  .group-title { font-size: 12.5px; color: var(--ink-3); margin: 12px 0 6px; font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  /* 입력 */
+  footer { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+  .composer { display: flex; gap: 8px; align-items: flex-end; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 6px 6px 6px 12px; }
+  .composer:focus-within { border-color: var(--accent); }
+  .composer textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent; max-height: 140px; padding: 7px 0; }
+  .send { width: 38px; height: 38px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); cursor: pointer; display: grid; place-items: center; flex: none; }
+  .send:disabled { opacity: .4; cursor: default; }
+  .send svg { width: 18px; height: 18px; }
+  .tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 7px; font-size: 12px; color: var(--ink-3); }
+  .link-btn { border: 0; background: none; color: var(--warn); font-weight: 600; cursor: pointer; padding: 2px 0; font-size: 12.5px; white-space: nowrap; }
+
+  /* 신고 창 */
+  dialog { border: 0; border-radius: 18px; padding: 0; width: min(520px, calc(100vw - 32px)); background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(20, 18, 15, .45); }
+  .dlg { padding: 20px; }
+  .dlg h3 { margin: 0 0 4px; font-size: 17px; }
+  .dlg .sub { margin: 0 0 14px; font-size: 13px; color: var(--ink-3); }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+  .field .hint { font-weight: 400; color: var(--ink-3); }
+  .field input, .field select, .field textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+  .field textarea { min-height: 80px; resize: vertical; }
+  .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .notice { font-size: 12.5px; background: var(--warn-soft); color: var(--warn); padding: 9px 11px; border-radius: 10px; margin-bottom: 12px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin-bottom: 14px; }
+  .check input { margin-top: 3px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .btn { padding: 9px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 600; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  @media (max-width: 480px) {
+    header { padding: 12px; gap: 10px; }
+    .title p { display: none; }
+    .app-select { max-width: 52%; font-size: 14px; }
+    main { padding: 14px 12px 6px; }
+    footer { padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
+    .bubble { max-width: 92%; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg>
+    </div>
+    <div class="title">
+      <h1>앱 도우미</h1>
+      <p id="subtitle">사용법을 묻거나 오류를 알려 주세요</p>
+    </div>
+    <label class="sr-only" for="appSelect">앱 선택</label>
+    <select id="appSelect" class="app-select"><option value="">전체 앱</option></select>
+    <button class="icon-btn embed-only" id="closeBtn" type="button" aria-label="닫기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </header>
+
+  <main id="chat" aria-live="polite"></main>
+
+  <footer>
+    <form class="composer" id="form">
+      <label class="sr-only" for="input">질문 입력</label>
+      <textarea id="input" rows="1" maxlength="800" placeholder="예: 학습지를 학생에게 어떻게 나눠 주나요?"></textarea>
+      <button class="send" id="sendBtn" type="submit" aria-label="보내기" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </form>
+    <div class="tools">
+      <span>학생 이름·성적·연락처는 적지 마세요.</span>
+      <button class="link-btn" type="button" id="reportOpen">오류·문의 남기기</button>
+    </div>
+  </footer>
+</div>
+
+<dialog id="reportDlg" aria-labelledby="reportTitle">
+  <form class="dlg" id="reportForm" method="dialog">
+    <h3 id="reportTitle">오류·문의 남기기</h3>
+    <p class="sub">앱을 만든 선생님께 바로 전달됩니다.</p>
+    <div class="field">
+      <label for="rApp">어떤 앱인가요?</label>
+      <select id="rApp" required><option value="">앱을 골라 주세요</option></select>
+    </div>
+    <div class="field">
+      <label for="rSymptom">무슨 문제가 있나요? <span class="hint">(필수)</span></label>
+      <textarea id="rSymptom" required maxlength="1500" placeholder="예: 「저장」을 누르면 '권한이 없습니다' 창이 뜨고 저장이 안 돼요."></textarea>
+    </div>
+    <div class="field">
+      <label for="rContext">언제, 어떻게 하다가 생겼나요? <span class="hint">(선택)</span></label>
+      <textarea id="rContext" maxlength="1500" placeholder="예: 새 반을 만들고 팀 이름을 바꾼 뒤 저장할 때"></textarea>
+    </div>
+    <div class="field">
+      <label for="rContact">답을 받을 연락처 <span class="hint">(선택 · 관리자만 봅니다)</span></label>
+      <input id="rContact" maxlength="100" placeholder="학교 메일 또는 메신저 이름">
+    </div>
+    <div class="notice" id="publicNotice">신고 내용은 앱 관리용 깃허브에 기록되며, 공개 저장소면 누구나 볼 수 있습니다. 연락처는 깃허브에 올라가지 않습니다.</div>
+    <label class="check"><input type="checkbox" id="rAgree" required> <span>학생 이름·성적 등 개인정보를 적지 않았습니다.</span></label>
+    <div class="actions">
+      <button class="btn" type="button" id="reportCancel">취소</button>
+      <button class="btn primary" type="submit" id="reportSubmit">보내기</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+/* ===== 설정 ===== */
+var CONFIG = {
+  // 구글 앱스 스크립트 웹앱 주소 (배포 → 웹 앱 → URL). 비어 있으면 '설정 필요' 안내가 나옵니다.
+  API_URL: ''
+};
+
+(function () {
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  var EMBED = params.get('embed') === '1';
+  var FIXED_APP = params.get('app') || '';
+  if (EMBED) document.body.classList.add('embed');
+  if (EMBED && FIXED_APP) document.body.classList.add('fixed');
+
+  var state = { apps: [], app: FIXED_APP, history: [], busy: false };
+  var $ = function (id) { return document.getElementById(id); };
+  var chat = $('chat'), input = $('input'), sendBtn = $('sendBtn'), appSelect = $('appSelect');
+
+  /* ---------- 저장소(브라우저) ---------- */
+  function store(key, val) {
+    try {
+      if (val === undefined) return localStorage.getItem(key);
+      localStorage.setItem(key, val);
+    } catch (e) { return null; }
+  }
+  var clientId = store('helpdesk_client');
+  if (!clientId) {
+    clientId = (self.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
+    store('helpdesk_client', clientId);
+  }
+
+  /* ---------- 서버 호출 ---------- */
+  function api(payload) {
+    if (!CONFIG.API_URL) return Promise.reject(new Error('NO_API'));
+    payload.clientId = clientId;
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 45000);
+    return fetch(CONFIG.API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      redirect: 'follow',
+      signal: ctrl.signal
+    }).then(function (r) {
+      clearTimeout(timer);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }, function (err) { clearTimeout(timer); throw err; });
+  }
+
+  /* ---------- 글 렌더링 (안전한 간단 마크다운) ---------- */
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function inline(s) {
+    return esc(s)
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/「([^」]{1,40})」/g, '<span class="btn-label">「$1」</span>')
+      .replace(/(https?:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+  }
+  function render(text) {
+    var lines = String(text || '').split(/\r?\n/), html = '', list = null;
+    function close() { if (list) { html += '</' + list + '>'; list = null; } }
+    lines.forEach(function (raw) {
+      var line = raw.trim(), m;
+      if (!line) { close(); return; }
+      if ((m = line.match(/^(\d+)[.)]\s+(.*)$/))) {
+        if (list !== 'ol') { close(); html += '<ol>'; list = 'ol'; }
+        html += '<li>' + inline(m[2]) + '</li>';
+      } else if ((m = line.match(/^[-*•]\s+(.*)$/))) {
+        if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; }
+        html += '<li>' + inline(m[1]) + '</li>';
+      } else {
+        close();
+        html += '<p>' + inline(line.replace(/^#+\s*/, '')) + '</p>';
+      }
+    });
+    close();
+    return html;
+  }
+
+  /* ---------- 말풍선 ---------- */
+  function scrollDown() { chat.scrollTop = chat.scrollHeight; }
+  function addMsg(role, html) {
+    var wrap = document.createElement('div');
+    wrap.className = 'msg ' + role;
+    var b = document.createElement('div');
+    b.className = 'bubble';
+    b.innerHTML = html;
+    wrap.appendChild(b);
+    chat.appendChild(wrap);
+    scrollDown();
+    return b;
+  }
+  function addTyping() {
+    return addMsg('bot', '<span class="typing" aria-label="답변 작성 중"><span></span><span></span><span></span></span>').parentNode;
+  }
+
+  function appByRepo(repo) {
+    for (var i = 0; i < state.apps.length; i++) if (state.apps[i].repo === repo) return state.apps[i];
+    return null;
+  }
+
+  function welcome() {
+    chat.innerHTML = '';
+    var a = appByRepo(state.app);
+    var html = '<div class="welcome">';
+    if (state.app && !a && !state.apps.length && CONFIG.API_URL) {
+      html += '<p class="group-title">도우미를 준비하는 중입니다…</p></div>';
+      addMsg('bot', html);
+      return;
+    }
+    if (a) {
+      html += '<h2>' + esc(a.name) + ' 도우미입니다</h2>' +
+        '<p>' + esc(a.desc) + '</p><p>사용법을 편하게 물어보세요. 문제가 생겼으면 「오류·문의 남기기」를 눌러 주세요.</p>' +
+        '<div class="chips">' +
+          quick(a.name + '은(는) 처음에 어떻게 시작하나요?', '처음 시작하기') +
+          quick(a.name + '에서 자주 생기는 문제와 해결 방법을 알려 주세요.', '자주 생기는 문제') +
+          quick(a.name + '의 데이터는 어디에 저장되나요?', '데이터 저장 위치') +
+        '</div>';
+    } else {
+      html += '<h2>무엇을 도와드릴까요?</h2>' +
+        '<p>선생님이 만든 앱들의 사용법을 안내하고, 오류 신고를 받아 전달합니다. 위에서 앱을 고르거나 그냥 질문해 보세요.</p>';
+      var groups = {};
+      state.apps.forEach(function (x) { (groups[x.category] = groups[x.category] || []).push(x); });
+      Object.keys(groups).forEach(function (g) {
+        html += '<div class="group-title">' + esc(g) + '</div><div class="chips">';
+        groups[g].forEach(function (x) {
+          html += '<button type="button" class="chip" data-pick="' + esc(x.repo) + '">' + esc(x.name) + '</button>';
+        });
+        html += '</div>';
+      });
+      if (!state.apps.length && CONFIG.API_URL) html += '<p class="group-title">앱 목록을 불러오는 중입니다…</p>';
+    }
+    html += '</div>';
+    if (!CONFIG.API_URL) {
+      html += '<p class="notice" style="margin-top:12px">관리자 설정이 필요합니다: index.html의 CONFIG.API_URL에 구글 앱스 스크립트 웹앱 주소를 넣어 주세요.</p>';
+    }
+    addMsg('bot', html);
+  }
+  function quick(q, label) {
+    return '<button type="button" class="chip primary" data-ask="' + esc(q) + '">' + esc(label) + '</button>';
+  }
+
+  chat.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-ask],[data-pick],[data-report],[data-fb]');
+    if (!t) return;
+    if (t.hasAttribute('data-ask')) { ask(t.getAttribute('data-ask')); }
+    else if (t.hasAttribute('data-pick')) { setApp(t.getAttribute('data-pick')); }
+    else if (t.hasAttribute('data-report')) { openReport(t.getAttribute('data-report')); }
+    else if (t.hasAttribute('data-fb')) { feedback(t); }
+  });
+
+  /* ---------- 앱 선택 ---------- */
+  function fillSelects() {
+    var opts = '<option value="">전체 앱</option>', ropts = '<option value="">앱을 골라 주세요</option>';
+    var groups = {};
+    state.apps.forEach(function (a) { (groups[a.category] = groups[a.category] || []).push(a); });
+    Object.keys(groups).forEach(function (g) {
+      var o = '<optgroup label="' + esc(g) + '">';
+      groups[g].forEach(function (a) { o += '<option value="' + esc(a.repo) + '">' + esc(a.name) + '</option>'; });
+      o += '</optgroup>';
+      opts += o;
+      var r = '<optgroup label="' + esc(g) + '">';
+      groups[g].forEach(function (a) { if (a.canReport) r += '<option value="' + esc(a.repo) + '">' + esc(a.name) + '</option>'; });
+      ropts += r + '</optgroup>';
+    });
+    appSelect.innerHTML = opts;
+    $('rApp').innerHTML = ropts;
+    appSelect.value = state.app;
+    if (appSelect.value !== state.app) state.app = '';
+  }
+  function setApp(repo) {
+    state.app = repo || '';
+    appSelect.value = state.app;
+    state.history = [];
+    var a = appByRepo(state.app);
+    $('subtitle').textContent = a ? a.name + ' 사용법 안내' : '사용법을 묻거나 오류를 알려 주세요';
+    welcome();
+    input.focus();
+  }
+  appSelect.addEventListener('change', function () { setApp(appSelect.value); });
+
+  /* ---------- 질문 ---------- */
+  function ask(text) {
+    text = String(text || '').trim();
+    if (!text || state.busy) return;
+    if (!CONFIG.API_URL) { addMsg('bot', '<p>아직 서버가 연결되지 않았습니다. 관리자에게 알려 주세요.</p>'); return; }
+    addMsg('user', render(text));
+    state.busy = true; updateSend();
+    var typing = addTyping();
+    api({ action: 'ask', question: text, app: state.app, history: state.history.slice(-6) })
+      .then(function (res) {
+        typing.remove();
+        if (!res || !res.ok) { addMsg('bot', '<p>' + esc((res && res.error) || '답변을 받지 못했습니다.') + '</p>'); return; }
+        state.history.push({ role: 'user', text: text }, { role: 'bot', text: String(res.answer).slice(0, 600) });
+        var html = render(res.answer) + '<div class="meta">';
+        (res.apps || []).forEach(function (a) {
+          if (a.url) html += '<a class="chip" href="' + esc(a.url) + '" target="_blank" rel="noopener noreferrer">' + esc(a.name) + ' 열기 ↗</a>';
+        });
+        var reportRepo = (res.apps && res.apps[0] && res.apps[0].canReport) ? res.apps[0].repo : state.app;
+        if (res.suggestReport) html += '<button type="button" class="chip warn" data-report="' + esc(reportRepo || '') + '">오류로 신고하기</button>';
+        if (res.logId) {
+          html += '<span class="fb"><button type="button" data-fb="up" data-id="' + esc(res.logId) + '" aria-label="도움이 됐어요">👍</button>' +
+                  '<button type="button" data-fb="down" data-id="' + esc(res.logId) + '" aria-label="도움이 안 됐어요">👎</button></span>';
+        }
+        addMsg('bot', html + '</div>');
+      })
+      .catch(function (err) {
+        typing.remove();
+        addMsg('bot', '<p>' + (err && err.name === 'AbortError'
+          ? '답변이 너무 오래 걸려요. 잠시 후 다시 시도해 주세요.'
+          : '서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.') + '</p>');
+      })
+      .then(function () { state.busy = false; updateSend(); });
+  }
+
+  function feedback(btn) {
+    var box = btn.parentNode;
+    if (box.dataset.done) return;
+    box.dataset.done = '1';
+    btn.classList.add('on');
+    api({ action: 'feedback', logId: btn.getAttribute('data-id'), value: btn.getAttribute('data-fb') }).catch(function () {});
+    if (btn.getAttribute('data-fb') === 'down') {
+      addMsg('bot', '<p>도움이 되지 못해 죄송해요. 질문을 조금 바꿔 다시 물어보시거나, 「오류·문의 남기기」로 직접 문의해 주세요.</p>' +
+        '<div class="meta"><button type="button" class="chip warn" data-report="' + esc(state.app) + '">문의 남기기</button></div>');
+    }
+  }
+
+  function updateSend() { sendBtn.disabled = state.busy || !input.value.trim(); }
+  input.addEventListener('input', function () {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+    updateSend();
+  });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('form').requestSubmit(); }
+  });
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var t = input.value;
+    input.value = ''; input.style.height = 'auto';
+    ask(t);
+  });
+
+  /* ---------- 오류 신고 ---------- */
+  var dlg = $('reportDlg');
+  function openReport(repo) {
+    $('reportForm').reset();
+    $('rApp').value = repo || state.app || '';
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    ($('rApp').value ? $('rSymptom') : $('rApp')).focus();
+  }
+  function closeReport() { if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); }
+  $('reportOpen').addEventListener('click', function () { openReport(state.app); });
+  $('reportCancel').addEventListener('click', closeReport);
+  function deviceInfo() {
+    var ua = navigator.userAgent, os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac/.test(ua) ? 'macOS' : /CrOS/.test(ua) ? 'ChromeOS' : '기타';
+    var br = /Edg\//.test(ua) ? 'Edge' : /Whale\//.test(ua) ? 'Whale' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '기타';
+    return os + ' / ' + br + ' / 화면 ' + screen.width + '×' + screen.height + (EMBED ? ' / 앱 안에서 열림' : '');
+  }
+  $('reportForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var btn = $('reportSubmit');
+    if (!$('rApp').value || $('rSymptom').value.trim().length < 5) {
+      alert('앱을 고르고, 증상을 5자 이상 적어 주세요.');
+      return;
+    }
+    if (!CONFIG.API_URL) { alert('아직 서버가 연결되지 않았습니다.'); return; }
+    btn.disabled = true; btn.textContent = '보내는 중…';
+    var appName = ($('rApp').selectedOptions[0] || {}).textContent || '';
+    api({
+      action: 'report', app: $('rApp').value, symptom: $('rSymptom').value,
+      context: $('rContext').value, contact: $('rContact').value, device: deviceInfo()
+    }).then(function (res) {
+      if (!res || !res.ok) { alert((res && res.error) || '신고를 보내지 못했습니다.'); return; }
+      closeReport();
+      addMsg('bot', '<p><strong>' + esc(appName) + '</strong> 신고가 접수되었습니다. 접수번호는 <code>' + esc(res.ticket) + '</code>입니다.</p>' +
+        '<p>앱을 만든 선생님이 확인 후 고칠게요. 연락처를 남기셨다면 결과를 알려 드립니다.</p>');
+    }).catch(function () {
+      alert('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    }).then(function () { btn.disabled = false; btn.textContent = '보내기'; });
+  });
+
+  /* ---------- 위젯(앱 안)에서 열렸을 때 ---------- */
+  $('closeBtn').addEventListener('click', function () {
+    try { parent.postMessage({ type: 'helpdesk:close' }, '*'); } catch (e) {}
+  });
+
+  /* ---------- 시작 ---------- */
+  welcome();
+  if (CONFIG.API_URL) {
+    api({ action: 'apps' }).then(function (res) {
+      if (res && res.ok) {
+        state.apps = res.apps || [];
+        fillSelects();
+        setApp(state.app);
+      }
+    }).catch(function () {
+      addMsg('bot', '<p>앱 목록을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.</p>');
+    });
+  }
+})();
+</script>
+</body>
+</html>
