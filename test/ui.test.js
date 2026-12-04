@@ -24,7 +24,7 @@ function serve() {
       let file = path.join(WEB, u.pathname === '/' ? 'index.html' : u.pathname);
       if (!file.startsWith(WEB) || !fs.existsSync(file)) { res.statusCode = 404; return res.end('no'); }
       let body = fs.readFileSync(file);
-      if (file.endsWith('index.html')) body = Buffer.from(body.toString().replace("API_URL: ''", "API_URL: '" + API + "'"));
+      if (file.endsWith('index.html')) body = Buffer.from(body.toString().replace(/API_URL: '[^']*'/, "API_URL: '" + API + "'"));
       res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8');
       res.end(body);
     }).listen(0, () => resolve(srv));
@@ -221,7 +221,7 @@ async function t(name, fn) {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
     await ctx.route(base + '/', async (route) => {
-      const body = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
+      const body = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8').replace(/API_URL: '[^']*'/, "API_URL: ''");
       route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body });
     });
     await ctx.route('https://cdn.jsdelivr.net/**', (r) => r.fulfill({ status: 200, body: '' }));
