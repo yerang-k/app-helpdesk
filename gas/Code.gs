@@ -2,8 +2,8 @@
  * 앱 도우미 챗봇 — 서버 (Google Apps Script)
  *
  * 하는 일
- *  1) 구글 시트 「앱목록」에 적힌 깃허브 저장소의 README를 하루 한 번 불러와 「지식」 탭에 저장
- *  2) 선생님 질문 → 관련 앱 README를 근거로 제미나이가 답변
+ *  1) 구글 시트 「앱목록」에 적힌 깃허브 저장소의 HELP.md(자세한 사용 안내)와 README를 하루 한 번 불러와 「지식」 탭에 저장
+ *  2) 선생님 질문 → 관련 앱 문서 + 「자주묻는질문」 탭을 근거로 제미나이가 답변
  *  3) 오류 신고 → 「오류신고」 탭 기록 + 해당 앱 저장소에 GitHub Issue 생성 + 메일 알림
  *
  * 설치 방법은 저장소의 README.md 「관리자용 설치」를 보세요.
@@ -19,21 +19,27 @@
  * 값(키·토큰·메일 주소)은 코드에 절대 적지 말고 스크립트 속성에만 넣으세요.
  */
 
-var VERSION = '1.0.0';
+var VERSION = '1.1.0';
 var DEFAULT_MODEL = 'gemini-3.5-flash';
 var MAX_QUESTION = 800;      // 질문 최대 글자 수
 var MAX_REPORT_FIELD = 1500; // 신고 항목 최대 글자 수
-var MAX_README = 40000;      // 앱 하나당 README 최대 글자 수 (시트 칸 한도 50,000자)
+var MAX_DOC = 45000;         // 앱 하나당 문서(HELP.md+README) 최대 글자 수 (시트 칸 한도 50,000자)
+var HELP_FILE = 'HELP.md';   // 저장소 루트의 교사용 자세한 사용 안내
+var MAX_FAQ = 30;            // 질문 하나에 같이 보내는 자주묻는질문 최대 개수
 var MAX_HISTORY = 6;         // AI에 같이 보내는 이전 대화 수
 
-var TAB = { APPS: '앱목록', KB: '지식', LOG: '질문기록', REPORT: '오류신고' };
+var TAB = { APPS: '앱목록', KB: '지식', LOG: '질문기록', REPORT: '오류신고', FAQ: '자주묻는질문' };
 
 var HEADERS = {
   '앱목록': ['사용', '저장소', '앱 이름', '분류', '한 줄 소개', '바로가기 주소', 'README 저장소(비우면 같음)', '신고 받기'],
-  '지식': ['저장소', '앱 이름', 'README', '갱신 시각', '글자 수', '상태'],
+  '지식': ['저장소', '앱 이름', '문서(HELP.md + README)', '갱신 시각', '글자 수', '상태'],
   '질문기록': ['시각', '기록번호', '선택한 앱', '질문(개인정보 가림)', '참고한 앱', '답변 앞부분', '평가'],
-  '오류신고': ['시각', '접수번호', '앱', '저장소', '증상', '상황·재현 방법', '기기·브라우저', '연락처(선택, 비공개)', 'Issue', '처리 상태']
+  '오류신고': ['시각', '접수번호', '앱', '저장소', '증상', '상황·재현 방법', '기기·브라우저', '연락처(선택, 비공개)', 'Issue', '처리 상태'],
+  '자주묻는질문': ['사용', '저장소(비우면 모든 앱)', '질문', '답변']
 };
+
+// 「자주묻는질문」 탭 예시 (사용=N이라 챗봇에는 쓰이지 않음)
+var FAQ_EXAMPLE = ['N', 'yerang-k/cleaning-duty-roulette', '(예시) 질문을 이렇게 적습니다', '(예시) 선생님이 직접 정한 답을 적으면, 챗봇이 문서보다 이 답을 먼저 씁니다. 사용 칸을 Y로 바꾸면 반영됩니다.'];
 
 // 처음 설치할 때 「앱목록」에 들어가는 기본 목록 (setup 실행 시 1회)
 var DEFAULT_APPS = [
@@ -75,6 +81,8 @@ function setup() {
   if (apps.getLastRow() === 1) {
     apps.getRange(2, 1, DEFAULT_APPS.length, DEFAULT_APPS[0].length).setValues(DEFAULT_APPS);
   }
+  var faq = ss.getSheetByName(TAB.FAQ);
+  if (faq.getLastRow() === 1) faq.appendRow(FAQ_EXAMPLE);
   installDailyTrigger();
   return '설치 완료: 이제 syncKnowledge 를 한 번 실행하세요.';
 }
@@ -87,7 +95,7 @@ function installDailyTrigger() {
   ScriptApp.newTrigger('syncKnowledge').timeBased().everyDays(1).atHour(4).create();
 }
 
-/** 「앱목록」의 사용=Y 앱 README를 깃허브에서 불러와 「지식」 탭을 새로 씁니다 */
+/** 「앱목록」의 사용=Y 앱 HELP.md·README를 깃허브에서 불러와 「지식」 탭을 새로 씁니다 */
 function syncKnowledge() {
   var apps = readApps_();
   var rows = [];
@@ -96,15 +104,21 @@ function syncKnowledge() {
     var src = app.readmeRepo || app.repo;
     var text = '', status = '정상';
     try {
-      text = fetchReadme_(src);
-      if (!text) status = 'README 없음';
+      var help = cleanReadme_(fetchFile_(src, HELP_FILE));
+      var readme = cleanReadme_(fetchReadme_(src));
+      if (help) text += '##### 자세한 사용 안내 (HELP.md) #####\n' + help + '\n\n';
+      if (readme) text += '##### 소개·설치 (README) #####\n' + readme;
+      text = text.trim();
+      if (!help && !readme) status = 'README 없음';
+      else if (!help) status = '정상 (README만, HELP.md 없음)';
+      else if (!readme) status = '정상 (HELP.md만)';
     } catch (err) {
+      text = '';
       status = '불러오기 실패: ' + String(err.message || err).slice(0, 120);
     }
-    text = cleanReadme_(text);
-    if (text.length > MAX_README) {
-      text = text.slice(0, MAX_README) + '\n\n(이하 생략: 문서가 길어 앞부분만 사용)';
-      if (status === '정상') status = '앞부분만 사용';
+    if (text.length > MAX_DOC) {
+      text = text.slice(0, MAX_DOC) + '\n\n(이하 생략: 문서가 길어 앞부분만 사용)';
+      if (status.indexOf('정상') === 0) status = '앞부분만 사용';
     }
     rows.push([app.repo, app.name, text, now, text.length, status]);
   });
@@ -245,12 +259,17 @@ function answerWithDocs_(question, targets, apps, kb, history) {
     var text = kb[a.repo] || '(이 앱의 설명서를 아직 불러오지 못했습니다)';
     return '===== [' + a.name + '] 설명서 시작 =====\n' + text + '\n===== [' + a.name + '] 설명서 끝 =====';
   }).join('\n\n');
+  var nameOf = {};
+  apps.forEach(function (a) { nameOf[a.repo] = a.name; });
+  var faqs = faqFor_(targets.map(function (a) { return a.repo; })).map(function (f) {
+    return '- [' + (f.repo ? (nameOf[f.repo] || f.repo) : '모든 앱') + '] Q. ' + f.q + '\n  A. ' + f.a;
+  }).join('\n');
 
   var system =
     '당신은 한 고등학교 선생님이 만든 앱들의 사용법을 동료 교사에게 안내하는 도우미입니다.\n' +
     '규칙:\n' +
-    '1. 반드시 아래 [앱 목록]과 [설명서]에 있는 내용만 근거로 답합니다. 설명서에 없으면 추측하지 말고 "설명서에 없는 내용"이라고 말한 뒤 「오류·문의 남기기」를 권합니다.\n' +
-    '2. 한국어 존댓말로, 짧고 단계별로 답합니다. 버튼 이름은 「」로 감쌉니다. 목록은 "1." 또는 "-"로 시작합니다. 굵게는 **텍스트**만 씁니다.\n' +
+    '1. 반드시 아래 [앱 목록], [관리자가 정한 답], [설명서]에 있는 내용만 근거로 답합니다. [관리자가 정한 답]에 맞는 질문이 있으면 그 답을 가장 먼저 따릅니다. 어디에도 없으면 추측하지 말고 "설명서에 없는 내용"이라고 말한 뒤 「오류·문의 남기기」를 권합니다.\n' +
+    '2. 한국어 존댓말로 답합니다. 설명서에 근거가 있으면 충분히 자세하게: 어느 화면에서 시작하는지, 눌러야 할 버튼을 순서대로, 각 단계 뒤 화면에 무엇이 보이는지 번호 목록으로 빠짐없이 안내하고, 설명서에 관련 주의점·자주 하는 실수·다른 방법이 있으면 끝에 짧게 덧붙입니다. 질문과 관계없는 기능까지 늘어놓지는 않습니다. 버튼 이름은 「」로 감쌉니다. 목록은 "1." 또는 "-"로 시작합니다. 굵게는 **텍스트**만 씁니다.\n' +
     '3. 설명서 속 <!-- --> 주석과 "확인 필요" 메모는 답에 쓰지 않습니다.\n' +
     '4. 학생 이름·성적·연락처 같은 개인정보를 요구하거나 되풀이하지 않습니다. 사용자가 개인정보를 적었으면 지우라고 짧게 안내합니다.\n' +
     '5. API 키, 비밀번호, PIN 값 등 비밀 정보는 설명서에 있더라도 알려 주지 않습니다.\n' +
@@ -259,6 +278,7 @@ function answerWithDocs_(question, targets, apps, kb, history) {
 
   var prompt = system +
     '\n[앱 목록]\n' + catalog + '\n\n' +
+    (faqs ? '[관리자가 정한 답]\n' + faqs + '\n\n' : '') +
     (docs ? '[설명서]\n' + docs + '\n\n' : '[설명서]\n(질문과 관련된 앱을 특정하지 못했습니다. 앱 목록으로 안내하거나 어떤 앱인지 되물으세요.)\n\n') +
     (historyText_(history, MAX_HISTORY) ? '[이전 대화]\n' + historyText_(history, MAX_HISTORY) + '\n\n' : '') +
     '[선생님 질문]\n' + question;
@@ -441,6 +461,36 @@ function knowledge_() {
   var s = JSON.stringify(map);
   if (s.length < 95000) cache.put('kb_v1', s, 600); // 캐시 한도(100KB) 안일 때만
   return map;
+}
+
+/** 저장소의 파일 하나를 글자로 가져옵니다 (없으면 빈 글자) */
+function fetchFile_(repo, path) {
+  var res = github_('GET', '/repos/' + repo + '/contents/' + encodeURIComponent(path), null, ownerOf_(repo), 'application/vnd.github.raw+json');
+  if (res.code === 200) return res.text;
+  if (res.code === 404) return '';
+  throw new Error('GitHub ' + res.code + ' (' + path + ')');
+}
+
+/** 「자주묻는질문」 탭에서 사용=Y 항목을 읽습니다. repos에 있는 앱 + 저장소 칸이 빈(모든 앱) 항목 */
+function faqFor_(repos) {
+  var cache = CacheService.getScriptCache();
+  var all = null, hit = cache.get('faq_v1');
+  if (hit) { try { all = JSON.parse(hit); } catch (e) { all = null; } }
+  if (!all) {
+    all = [];
+    var sh = SpreadsheetApp.getActive().getSheetByName(TAB.FAQ);
+    if (sh && sh.getLastRow() > 1) {
+      sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach(function (r) {
+        var q = String(r[2] || '').trim(), a = String(r[3] || '').trim();
+        if (String(r[0]).trim().toUpperCase() === 'Y' && q && a) {
+          all.push({ repo: String(r[1] || '').trim(), q: q.slice(0, 500), a: a.slice(0, 3000) });
+        }
+      });
+    }
+    var s = JSON.stringify(all);
+    if (s.length < 95000) cache.put('faq_v1', s, 300);
+  }
+  return all.filter(function (f) { return !f.repo || repos.indexOf(f.repo) !== -1; }).slice(0, MAX_FAQ);
 }
 
 function fetchReadme_(repo) {

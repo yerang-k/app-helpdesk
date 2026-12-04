@@ -70,6 +70,10 @@ function createSim(opts) {
           const t = readmes[m[1]];
           return resp(t === undefined ? 404 : 200, t === undefined ? '{"message":"Not Found"}' : t);
         }
+        if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/))) {
+          const t = (opts.files || {})[m[1] + '/' + decodeURIComponent(m[2])];
+          return resp(t === undefined ? 404 : 200, t === undefined ? '{"message":"Not Found"}' : t);
+        }
         if ((m = p.match(/^\/repos\/(.+?)\/issues$/)) && o.method === 'post') {
           if (opts.issueFail) return resp(403, '{"message":"forbidden"}');
           const body = JSON.parse(o.payload);

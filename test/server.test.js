@@ -25,13 +25,15 @@ function baseSim(extra) {
 }
 
 console.log('설치·지식 갱신');
-t('setup: 4개 탭과 기본 앱 목록, 매일 예약', () => {
+t('setup: 5개 탭과 기본 앱 목록, 매일 예약', () => {
   const sim = baseSim();
-  ['앱목록', '지식', '질문기록', '오류신고'].forEach((n) => assert.ok(sim.sheets[n], n + ' 탭 없음'));
+  ['앱목록', '지식', '질문기록', '오류신고', '자주묻는질문'].forEach((n) => assert.ok(sim.sheets[n], n + ' 탭 없음'));
   assert.strictEqual(sim.sheets['앱목록'].rows.length, 1 + 17);
   assert.ok(sim.calls.trigger);
   sim.ctx.setup(); // 두 번 실행해도 목록이 늘지 않음
   assert.strictEqual(sim.sheets['앱목록'].rows.length, 1 + 17);
+  assert.strictEqual(sim.sheets['자주묻는질문'].rows.length, 2, '예시 1줄만 (두 번 실행해도 그대로)');
+  assert.strictEqual(sim.sheets['자주묻는질문'].rows[1][0], 'N');
 });
 
 t('syncKnowledge: 사용=Y 앱만, README 저장소 대체, 주석·이미지 제거, 상태 기록', () => {
@@ -53,6 +55,57 @@ t('syncKnowledge: 사용=Y 앱만, README 저장소 대체, 주석·이미지 �
   assert.strictEqual(orgCall.headers.Authorization, 'Bearer tok-org');
   const mainCall = sim.calls.github.find((c) => c.path === '/repos/yerang-k/eumun-quiz/readme');
   assert.strictEqual(mainCall.headers.Authorization, 'Bearer tok-main');
+});
+
+t('syncKnowledge: HELP.md가 있으면 README 앞에 합치고 상태 표시', () => {
+  const sim = baseSim({ files: {
+    'yerang-k/eumun-quiz/HELP.md': '# 음운 변동 퀴즈 사용 안내\n## 자주 하는 작업\n### 문항을 추가하려면\n1. 「＋ 새 문항」을 누릅니다.\n<!-- 메모 -->',
+    'yerang-k/korean-slide-cloud/HELP.md': '# 라이브 슬라이드 에디터 사용 안내\n수업 모드 설명'
+  } });
+  sim.ctx.syncKnowledge();
+  const kb = sim.sheets['지식'].rows.slice(1);
+  const quiz = kb.find((r) => r[0] === 'yerang-k/eumun-quiz');
+  assert.ok(quiz[2].indexOf('자세한 사용 안내 (HELP.md)') < quiz[2].indexOf('소개·설치 (README)'), 'HELP가 앞');
+  assert.ok(/「＋ 새 문항」/.test(quiz[2]) && /문항 관리/.test(quiz[2]));
+  assert.ok(!/메모/.test(quiz[2]), 'HELP 주석도 제거');
+  assert.strictEqual(quiz[5], '정상');
+  const slide = kb.find((r) => r[0] === 'yerang-k/korean-slide-editor');
+  assert.ok(/수업 모드 설명/.test(slide[2]), 'HELP도 README 저장소에서 읽음');
+  const room = kb.find((r) => r[0] === 'jjsolnae-high/room-booking');
+  assert.strictEqual(room[5], '정상 (README만, HELP.md 없음)');
+  assert.ok(sim.calls.github.some((c) => c.path === '/repos/yerang-k/eumun-quiz/contents/HELP.md'));
+});
+
+t('syncKnowledge: 문서가 너무 길면 45,000자로 자름 (시트 칸 한도 아래)', () => {
+  const sim = baseSim({ files: { 'yerang-k/eumun-quiz/HELP.md': '가'.repeat(60000) } });
+  sim.ctx.syncKnowledge();
+  const quiz = sim.sheets['지식'].rows.slice(1).find((r) => r[0] === 'yerang-k/eumun-quiz');
+  assert.ok(quiz[2].length < 50000);
+  assert.strictEqual(quiz[5], '앞부분만 사용');
+});
+
+t('자주묻는질문: 사용=Y이고 그 앱 또는 모든 앱 항목만 프롬프트에, 예시(N)는 제외', () => {
+  let prompt = '';
+  const sim = baseSim({ geminiReply: (p) => { prompt = p; return { answer: '답', suggestReport: false }; } });
+  sim.ctx.syncKnowledge();
+  const faq = sim.sheets['자주묻는질문'];
+  faq.appendRow(['Y', 'yerang-k/eumun-quiz', '학생 점수는 어디서 보나요?', '「결과 보기」 화면에서 봅니다.']);
+  faq.appendRow(['Y', '', '모바일에서도 되나요?', '대부분 됩니다.']);
+  faq.appendRow(['Y', 'yerang-k/bell', '종소리 바꾸기', '설정에서 바꿉니다.']);
+  faq.appendRow(['N', 'yerang-k/eumun-quiz', '숨긴 질문', '숨긴 답']);
+  sim.post({ action: 'ask', app: 'yerang-k/eumun-quiz', question: '점수 확인', clientId: 'faq1' });
+  assert.ok(/\[관리자가 정한 답\]/.test(prompt));
+  assert.ok(/\[음운 변동 퀴즈\] Q\. 학생 점수는 어디서 보나요\?/.test(prompt));
+  assert.ok(/\[모든 앱\] Q\. 모바일에서도/.test(prompt));
+  assert.ok(!/종소리 바꾸기|숨긴 질문|\(예시\)/.test(prompt));
+  assert.ok(/가장 먼저 따릅니다/.test(prompt) && /충분히 자세하게/.test(prompt));
+});
+
+t('자주묻는질문이 없으면 그 칸은 프롬프트에 넣지 않음', () => {
+  let prompt = '';
+  const sim = baseSim({ geminiReply: (p) => { prompt = p; return { answer: '답', suggestReport: false }; } });
+  sim.post({ action: 'ask', app: 'yerang-k/eumun-quiz', question: '질문', clientId: 'faq2' });
+  assert.ok(!/\[관리자가 정한 답\]\n/.test(prompt));
 });
 
 t('checkSetup: 값은 노출하지 않음', () => {
