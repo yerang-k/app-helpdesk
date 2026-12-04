@@ -76,7 +76,7 @@ t('syncKnowledge: HELP.md가 있으면 README 앞에 합치고 상태 표시', (
   assert.ok(sim.calls.github.some((c) => c.path === '/repos/yerang-k/eumun-quiz/contents/HELP.md'));
 });
 
-t('syncKnowledge: 문서가 너무 길면 45,000자로 자름 (시트 칸 한도 아래)', () => {
+t('syncKnowledge: 문서가 너무 길면 48,000자로 자름 (시트 칸 한도 아래)', () => {
   const sim = baseSim({ files: { 'yerang-k/eumun-quiz/HELP.md': '가'.repeat(60000) } });
   sim.ctx.syncKnowledge();
   const quiz = sim.sheets['지식'].rows.slice(1).find((r) => r[0] === 'yerang-k/eumun-quiz');
