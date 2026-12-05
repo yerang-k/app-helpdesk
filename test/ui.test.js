@@ -19,7 +19,11 @@ function serve() {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         const extra = u.searchParams.get('attrs') || '';
         return res.end('<!doctype html><meta charset="utf-8"><title>호스트 앱</title><h1>음운 퀴즈(가짜)</h1>' +
-          '<script src="/widget.js" data-app="yerang-k/eumun-quiz" ' + extra + ' defer></script>');
+          '<script src="/' + (u.searchParams.get('off') ? 'widget-off.js' : 'widget.js') + '" data-app="yerang-k/eumun-quiz" ' + extra + ' defer></script>');
+      }
+      if (u.pathname === '/widget-off.js') {
+        res.setHeader('Content-Type', 'text/javascript');
+        return res.end(fs.readFileSync(path.join(WEB, 'widget.js'), 'utf8').replace(/var ENABLED = (true|false);/, 'var ENABLED = false;'));
       }
       let file = path.join(WEB, u.pathname === '/' ? 'index.html' : u.pathname);
       if (!file.startsWith(WEB) || !fs.existsSync(file)) { res.statusCode = 404; return res.end('no'); }
@@ -180,12 +184,21 @@ async function t(name, fn) {
   });
 
   await t('켜기 스위치(ENABLED=false): 버튼이 없고 AppHelpdesk 함수는 오류 없이 동작', async () => {
-    const { page, errors, ctx } = await newPage(base + '/host.html');
+    const { page, errors, ctx } = await newPage(base + '/host.html?off=1');
     await page.waitForTimeout(300);
     assert.strictEqual(await page.$('.ahd-btn'), null);
     await page.evaluate(() => { AppHelpdesk.show(); AppHelpdesk.open(); AppHelpdesk.hide(); });
     assert.strictEqual(await page.$('.ahd-btn'), null);
     assert.ok(/\?app=yerang-k%2Feumun-quiz$/.test(await page.evaluate(() => AppHelpdesk.url())));
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await t('켜기 스위치 현재 값: 켜져 있으면 preview 없이도 버튼이 보임', async () => {
+    const on = /var ENABLED = true;/.test(fs.readFileSync(path.join(WEB, 'widget.js'), 'utf8'));
+    const { page, errors, ctx } = await newPage(base + '/host.html');
+    await page.waitForTimeout(300);
+    assert.strictEqual(!!(await page.$('.ahd-btn')), on);
     assert.deepStrictEqual(errors, []);
     await ctx.close();
   });

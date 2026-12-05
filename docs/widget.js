@@ -21,7 +21,7 @@
  */
 (function () {
   'use strict';
-  var ENABLED = false;
+  var ENABLED = true;
 
   if (window.AppHelpdesk && window.AppHelpdesk.__ready) return;
 
